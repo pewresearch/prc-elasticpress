@@ -8,12 +8,20 @@
 namespace PRC\Platform\ElasticPress;
 
 /**
+ * Latin letters for search-term regex character classes (with the /u flag): ASCII, Latin-1 letters
+ * (not × or ÷), Latin Extended-A/B, Latin Extended Additional, and combining diacritical marks.
+ *
+ * Keep in sync with PRC_VIP_SEARCH_LATIN_LETTERS in vip-config/redirects.php.
+ */
+const SEARCH_LATIN_LETTERS = 'A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{024F}\x{1E00}-\x{1EFF}\x{0300}-\x{036F}';
+
+/**
  * Whether a search term looks like spam / nonsense.
  *
  * Keep in sync with prc_vip_is_nonsense_search_term() in vip-config/redirects.php.
  * vip-config cannot depend on this plugin, so the heuristic is duplicated there.
  *
- * @param string $term Search term (spaces or '+' separators).
+ * @param string $term Decoded search term. A '+' is a literal plus (a search operator), not a space.
  * @return bool
  */
 function is_nonsense_search_term( $term ) {
@@ -21,26 +29,20 @@ function is_nonsense_search_term( $term ) {
 		return true;
 	}
 
-	// Consecutive '+' or spaces (e.g. is++mary+trump++a++democrat).
-	if ( preg_match( '/\+\+|  /', $term ) ) {
+	// Consecutive spaces (e.g. is++mary+trump++a++democrat).
+	if ( preg_match( '/\s\s/', $term ) ) {
 		return true;
 	}
 
-	$normalized = str_replace( '+', ' ', $term );
-	if ( preg_match( '/  /', $normalized ) ) {
-		return true;
-	}
-
-	// Only punctuation / separators after stripping common URL noise.
-	$stripped = preg_replace( '/[\+\-_\s]+/', '', $normalized );
-	if ( '' === $stripped || ! preg_match( '/[A-Za-z0-9]/', $stripped ) ) {
+	// Only punctuation / separators after stripping common URL noise. Invalid UTF-8 fails the /u patterns.
+	$stripped = preg_replace( '/[\+\-_\s]+/u', '', $term );
+	if ( ! is_string( $stripped ) || '' === $stripped || ! preg_match( '/[0-9' . SEARCH_LATIN_LETTERS . ']/u', $stripped ) ) {
 		return true;
 	}
 
 	// Need at least one alphanumeric token of length >= 2 (preserves single-word search).
-	preg_match_all( '/[A-Za-z0-9]{2,}/', $normalized, $token_matches );
-	$token_count = isset( $token_matches[0] ) ? count( $token_matches[0] ) : 0;
-	return $token_count < 1;
+	$token_count = preg_match_all( '/[0-9' . SEARCH_LATIN_LETTERS . ']{2,}/u', $term );
+	return ! $token_count;
 }
 
 /**
