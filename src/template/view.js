@@ -28,10 +28,10 @@ import {
 	debugLog,
 	debugPerformance,
 	filterChoicesBySearch,
-	formatCount,
 	getPropertyFromObjects,
 	hasSameFacetQueryArgs,
 	highlightListboxChoice,
+	labelWithCount,
 	leaveTeamDatasetsPath,
 	nextActiveIndex,
 	slugToLabel,
@@ -39,6 +39,7 @@ import {
 	sortDropdownChoices,
 	toggleSelection,
 } from './facet-helpers';
+import './facet-counts';
 
 const { state, actions } = store('prc-ep/facets-context-provider', {
 	state: {
@@ -149,8 +150,8 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			return facets[facetSlug].selected.includes(value);
 		},
 		get isInputDisabled() {
-			// ES degraded mode disables all controls.
-			if (state.isDisabled) {
+			// ES degraded mode and counts still loading disable all controls.
+			if (state.isDisabled || state.facetsPending) {
 				return true;
 			}
 			const context = getContext();
@@ -200,7 +201,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 				value,
 				state.facets[facetSlug].choices
 			);
-			return `${label} (${formatCount(count)})`;
+			return labelWithCount(label, count, state.facetsPending);
 		},
 		get inputId() {
 			const context = getContext();
@@ -242,17 +243,17 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 		get inputOptions() {
 			const context = getContext();
 			const { facetSlug, searchTerm } = context;
-			const { choices } = getServerState().facets[facetSlug];
+			const { choices } = state.facets[facetSlug];
 
 			// Return the choices as an array of objects with the following properties:
 			// - value: The value of the choice.
 			// - label: The label of the choice.
-			return filterChoicesBySearch(choices, searchTerm).map((choice) => {
-				return {
-					value: choice.value,
-					label: `${choice.label} (${formatCount(choice.count)})`,
-				};
-			});
+			return filterChoicesBySearch(choices, searchTerm).map(
+				({ value, label, count }) => ({
+					value,
+					label: labelWithCount(label, count, state.facetsPending),
+				})
+			);
 		},
 		get hasValue() {
 			const context = getContext();
@@ -361,6 +362,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			const serverState = getServerState();
 			state.facets = serverState.facets;
 			state.tokens = serverState.tokens;
+			actions.loadFacetCounts();
 
 			debugLog('Facets state updated', {
 				facets: Object.keys(state.facets),
@@ -646,7 +648,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 		 * Facet template mount hook referenced by data-wp-init.
 		 */
 		onTemplateInit() {
-			// Intentionally empty: satisfies data-wp-init on the facet template wrapper.
+			actions.loadFacetCounts();
 		},
 	},
 });

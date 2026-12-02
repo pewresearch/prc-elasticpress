@@ -40,6 +40,13 @@ class Context_Provider {
 	public $is_disabled = false;
 
 	/**
+	 * Facet counts endpoint URL when the browser must load the counts, else ''.
+	 *
+	 * @var string
+	 */
+	public $facet_counts_url = '';
+
+	/**
 	 * The constructor.
 	 *
 	 * @param string $loader The loader.
@@ -88,12 +95,15 @@ class Context_Provider {
 	public function hoist_facet_data_to_pre_render_stage( $pre_render, $parsed_block, $parent_block_instance ) {
 		unset( $parent_block_instance );
 		if ( 'prc-ep/facets-context-provider' === $parsed_block['blockName'] ) {
-			global $wp_query;
+			global $wp, $wp_query;
 			$facets_api        = new ElasticPress_Facets_API( $wp_query->query );
 			$this->facets      = $facets_api->get_facets();
 			$this->pagination  = $facets_api->get_pagination();
 			$this->selected    = $facets_api->selected;
 			$this->is_disabled = (bool) $facets_api->is_degraded;
+			if ( $facets_api->is_pending ) {
+				$this->facet_counts_url = Facet_Counts::url( Facet_Counts::page_context( $wp_query->query, $wp->request ) );
+			}
 		}
 		return null;
 	}
@@ -156,14 +166,16 @@ class Context_Provider {
 		}
 
 		$context['prc-ep/facets-context-provider'] = array(
-			'selected'     => (object) $this->selected,
-			'tokens'       => $this->get_tokens_from_selected_facets(),
-			'facets'       => $this->facets,
-			'pagination'   => $this->pagination,
-			'prefetched'   => array(),
-			'isProcessing' => false,
-			'isDisabled'   => $this->is_disabled,
-			'urlKey'       => 'ep_filter_',
+			'selected'       => (object) $this->selected,
+			'tokens'         => $this->get_tokens_from_selected_facets(),
+			'facets'         => $this->facets,
+			'pagination'     => $this->pagination,
+			'prefetched'     => array(),
+			'isProcessing'   => false,
+			'isDisabled'     => $this->is_disabled,
+			'facetsPending'  => '' !== $this->facet_counts_url,
+			'facetCountsUrl' => $this->facet_counts_url,
+			'urlKey'         => 'ep_filter_',
 		);
 
 		return $context;

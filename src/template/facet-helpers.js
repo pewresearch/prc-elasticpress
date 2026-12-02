@@ -24,6 +24,18 @@ export function formatCount(count) {
 }
 
 /**
+ * Label a facet choice with its count, or bare while counts are loading.
+ *
+ * @param {string}  label   - The choice label
+ * @param {number}  count   - The choice count
+ * @param {boolean} pending - Whether counts are still loading
+ * @return {string} The display label
+ */
+export function labelWithCount(label, count, pending) {
+	return pending ? label : `${label} (${formatCount(count)})`;
+}
+
+/**
  * Get a property value from an array of objects by searching for a specific value.
  *
  * @param {string} property    - The property to retrieve

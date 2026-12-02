@@ -75,13 +75,9 @@ function construct_cache_key( $query = array(), $selected = array() ) {
 		$query = array();
 	}
 
-	// Remove pagination from the query args.
-	$query = array_merge(
-		$query,
-		array(
-			'paged' => 1,
-		)
-	);
+	// Every page of a listing shares one entry. Page 1 carries `page`, later pages `paged`, in a different order.
+	unset( $query['paged'], $query['page'] );
+	ksort( $query );
 
 	// Ensure $selected is an array.
 	if ( ! is_array( $selected ) ) {

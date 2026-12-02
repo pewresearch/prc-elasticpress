@@ -75,6 +75,30 @@ class ElasticPress_Facets_API {
 	public $is_degraded = false;
 
 	/**
+	 * Facets read from the object cache before the main query ran, by cache key.
+	 *
+	 * The main query then skips its aggregations, so render must use this copy:
+	 * reading the cache again could miss and build all-zero counts.
+	 *
+	 * @var array<string, array>
+	 */
+	protected static $preloaded = array();
+
+	/**
+	 * Whether the main query left facet counts to the REST endpoint.
+	 *
+	 * @var bool
+	 */
+	protected static $deferred = false;
+
+	/**
+	 * Whether get_facets() returned loading shells for the browser to fill.
+	 *
+	 * @var bool
+	 */
+	public $is_pending = false;
+
+	/**
 	 * The constructor.
 	 *
 	 * @param array $query The query.
@@ -370,19 +394,21 @@ class ElasticPress_Facets_API {
 	}
 
 	/**
-	 * Get the facets.
+	 * Whether get_facets() returns no facets for the main query.
 	 *
-	 * @return array
+	 * Reads the main query's conditionals, so it also answers at pre_get_posts.
+	 * 404 is not known yet at that point.
+	 *
+	 * @return bool
 	 */
-	public function get_facets() {
-		$failover = false;
+	public static function returns_no_facets() {
 		// If this is the main blog or a 404 page, we should failover to the default WP query.
 		if ( 1 === get_current_blog_id() || is_404() ) {
-			$failover = true;
+			return true;
 		}
 		// Deep pages past MAX_NAVIGABLE_PAGE should not run facet aggregations.
 		if ( is_paged() && ElasticPress_Middleware::MAX_NAVIGABLE_PAGE < (int) get_query_var( 'paged' ) ) {
-			$failover = true;
+			return true;
 		}
 		// Nonsense search terms (mirrors vip-config; defensive if request reaches WP).
 		if ( is_search() ) {
@@ -390,12 +416,55 @@ class ElasticPress_Facets_API {
 			if ( ! is_string( $search_term ) || '' === $search_term ) {
 				$search_term = get_search_query( false );
 			}
-			if ( is_nonsense_search_term( $search_term ) ) {
-				$failover = true;
-			}
+			return is_nonsense_search_term( $search_term );
 		}
-		if ( $failover ) {
+		return false;
+	}
+
+	/**
+	 * Read cached facets for a query before it runs and keep them for render.
+	 *
+	 * @param array $query The query (WP_Query::$query).
+	 * @return bool Whether cached facets were found.
+	 */
+	public static function preload_cached_facets( $query ) {
+		$facets_api = new self( $query );
+		$facets     = wp_cache_get( $facets_api->cache_key, $facets_api->cache_group );
+		if ( false === $facets ) {
+			return false;
+		}
+		self::$preloaded[ $facets_api->cache_key ] = $facets;
+		return true;
+	}
+
+	/**
+	 * Leave this request's facet counts to the REST endpoint.
+	 */
+	public static function defer_counts() {
+		self::$deferred = true;
+	}
+
+	/**
+	 * Get the facets.
+	 *
+	 * @return array
+	 */
+	public function get_facets() {
+		if ( self::returns_no_facets() ) {
 			return array();
+		}
+
+		if ( isset( self::$preloaded[ $this->cache_key ] ) ) {
+			return self::$preloaded[ $this->cache_key ];
+		}
+		if ( self::$deferred ) {
+			$this->is_pending = true;
+			return $this->get_degraded_facet_shells();
+		}
+		// Aggregations were skipped but the key changed since pre_get_posts: no counts to build or cache.
+		if ( ! empty( self::$preloaded ) ) {
+			$this->is_degraded = true;
+			return $this->get_degraded_facet_shells();
 		}
 
 		// If cache is enabled, check if we have a cached version of the facets.

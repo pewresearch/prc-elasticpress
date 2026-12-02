@@ -58,6 +58,13 @@ class Plugin {
 	const SEARCH_FEED_POSTS_PER_PAGE = 20;
 
 	/**
+	 * Post titles hidden from search results, lowercase because post_title.sortable has a lowercase normalizer.
+	 *
+	 * @var string[]
+	 */
+	const EXCLUDED_SEARCH_TITLES = array( 'methodology', 'acknowledgements', 'acknowledgments' );
+
+	/**
 	 * Define the core functionality of the platform as initialized by hooks.
 	 *
 	 * @since    1.0.0
@@ -118,10 +125,12 @@ class Plugin {
 		$this->loader->add_filter( 'rest_post_query', $this, 'integrate_rest_post_search', 5, 2 );
 		$this->loader->add_filter( 'ep_set_sort', $this, 'ep_sort_by_date', 10, 2 );
 		$this->loader->add_filter( 'ep_highlight_should_add_clause', $this, 'ep_enable_highlighting', 10, 4 );
+		$this->loader->add_filter( 'ep_post_formatted_args', $this, 'exclude_titles_from_search', 20, 3 );
 
 		new Admin_Dataview_Search( $this->get_loader() );
 		new Rest_API( $this->get_loader() );
 		new ElasticPress_Middleware( $this->get_loader() );
+		new Facet_Counts( $this->get_loader() );
 		new Facet_Term_Index( $this->get_loader() );
 		new Block_Migrations( $this->get_loader() );
 
@@ -163,7 +172,7 @@ class Plugin {
 	}
 
 	/**
-	 * Hide /search pages from all crawlers in robots.txt.
+	 * Hide /search pages and facet filter URLs from all crawlers in robots.txt.
 	 *
 	 * The rules go in the `User-agent: *` group. A crawler with its own
 	 * group ignores the `*` group, so do not add a per-crawler group here.
@@ -175,7 +184,13 @@ class Plugin {
 	 * @return string
 	 */
 	public function manage_robots_txt( $output, $public ) {
-		$rules = array( 'Disallow: /search/', 'Disallow: /search', 'Disallow: /?s=' );
+		$rules = array(
+			'Disallow: /search/',
+			'Disallow: /search',
+			'Disallow: /?s=',
+			'Disallow: /*?*ep_filter_',
+			'Disallow: /*?*ep_date_',
+		);
 		$lines = preg_split( '/\R/', (string) $output );
 		foreach ( $lines as $i => $line ) {
 			if ( preg_match( '/^\s*User-agent:\s*\*\s*$/i', $line ) ) {
@@ -195,6 +210,7 @@ class Plugin {
 	 */
 	public function manage_robots( $robots_directives ) {
 		if ( is_search() ) {
+			unset( $robots_directives['follow'] );
 			$robots_directives['noindex']  = true;
 			$robots_directives['nofollow'] = true;
 		}
@@ -371,6 +387,35 @@ class Plugin {
 		$args['ep_integrate'] = true;
 
 		return $args;
+	}
+
+	/**
+	 * Hide report child pages such as "Methodology" from frontend search results.
+	 *
+	 * Main query only: the search page, its feed, and the deferred facet counts
+	 * that replay it. Editor link search and admin searches still find them.
+	 *
+	 * @hook ep_post_formatted_args
+	 *
+	 * @param array     $formatted_args Formatted ES args.
+	 * @param array     $args           WP_Query args.
+	 * @param \WP_Query $wp_query       Query object.
+	 * @return array
+	 */
+	public function exclude_titles_from_search( $formatted_args, $args, $wp_query ) {
+		unset( $args );
+
+		if ( is_admin() || ! $wp_query instanceof \WP_Query || ! $wp_query->is_main_query() || ! $wp_query->is_search() ) {
+			return $formatted_args;
+		}
+
+		$formatted_args['post_filter']['bool']['must_not'][] = array(
+			'terms' => array(
+				'post_title.sortable' => self::EXCLUDED_SEARCH_TITLES,
+			),
+		);
+
+		return $formatted_args;
 	}
 
 	/**

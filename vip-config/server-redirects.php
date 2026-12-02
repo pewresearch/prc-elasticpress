@@ -43,34 +43,54 @@ if ( ! function_exists( 'prc_elasticpress_redirect_legacy_search' ) ) {
 	function prc_elasticpress_redirect_legacy_search( $http_host, $request_uri, $full_url, $request_path ) {
 		unset( $http_host, $request_uri );
 
+		$target = prc_elasticpress_legacy_search_target( $full_url, $request_path, $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( null === $target ) {
+			return;
+		}
+
+		header( 'Location: ' . $target, true, 301 );
+		exit;
+	}
+}
+
+if ( ! function_exists( 'prc_elasticpress_legacy_search_target' ) ) {
+	/**
+	 * Build the /search/{term} permalink for a legacy ?s= request.
+	 *
+	 * Canonicalizes to the search root of the primary site, not nested under the current path.
+	 * Off production the primary site lives under /pewresearch-org (staging, preprod, local),
+	 * so that prefix is kept. Preserves ep_filter_* / ep_date_* query params.
+	 *
+	 * @param string              $full_url     Absolute URL built from host + URI.
+	 * @param string              $request_path Request path without query string.
+	 * @param array<string,mixed> $query_args   Parsed query args ($_GET).
+	 * @return string|null Redirect target, or null when the request is not a legacy search.
+	 */
+	function prc_elasticpress_legacy_search_target( $full_url, $request_path, $query_args ) {
 		// Skip wp-admin requests only (path check; avoid matching search terms/query args).
 		if ( strpos( $full_url, '?s=' ) === false || strpos( $request_path, '/wp-admin' ) !== false ) {
-			return;
+			return null;
 		}
 
 		$matches = array();
 		if ( ! preg_match( '/\?s=([^&]+)/', $full_url, $matches ) ) {
-			return;
+			return null;
 		}
 
-		$search_term = $matches[1];
-		// Canonicalize to site-root /search/{term} (not nested under the current path).
-		// Preserve any ep_filter_* / ep_date_* query params using native PHP (avoid WP helpers here).
-		$target    = '/search/' . $search_term;
-		$ep_params = array();
-		foreach ( $_GET as $param_key => $param_value ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$site_prefix = preg_match( '#^/pewresearch-org(?:/|$)#', $request_path ) ? '/pewresearch-org' : '';
+		$target      = $site_prefix . '/search/' . $matches[1];
+		$ep_params   = array();
+		foreach ( $query_args as $param_key => $param_value ) {
 			$is_facet_param = 0 === strpos( (string) $param_key, 'ep_filter_' ) || 0 === strpos( (string) $param_key, 'ep_date_' );
 			if ( $is_facet_param && '' !== $param_value ) {
 				$ep_params[ $param_key ] = $param_value;
 			}
 		}
 		if ( ! empty( $ep_params ) ) {
-			$query_string = http_build_query( $ep_params, '', '&', PHP_QUERY_RFC3986 );
-			$target      .= '/?' . $query_string;
+			$target .= '/?' . http_build_query( $ep_params, '', '&', PHP_QUERY_RFC3986 );
 		}
 
-		header( 'Location: ' . $target, true, 301 );
-		exit;
+		return $target;
 	}
 }
 

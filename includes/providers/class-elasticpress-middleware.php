@@ -98,6 +98,7 @@ class ElasticPress_Middleware {
 	 */
 	public function __construct( $loader ) {
 		require_once plugin_dir_path( __FILE__ ) . 'class-elasticpress-facets-api.php';
+		require_once plugin_dir_path( __FILE__ ) . 'class-facet-counts.php';
 
 		// ElasticPress.
 		if ( class_exists( '\ElasticPress\Feature\Facets\Facets' ) ) {
@@ -111,6 +112,8 @@ class ElasticPress_Middleware {
 			$loader->add_action( 'template_redirect', $this, 'not_found_pub_listing_pages_past_ep_window', 0 );
 			// Before EP's facet_query (10) reads the ep_is_facetable query arg.
 			$loader->add_action( 'pre_get_posts', $this, 'ensure_pub_listing_facetable', 9, 1 );
+			// After EP's facet_query (10) writes the aggs and ep_facet query args.
+			$loader->add_action( 'pre_get_posts', $this, 'skip_aggregations_when_unused', 11, 1 );
 			$loader->add_filter( 'ep_facet_types', $this, 'register_date_facet_type' );
 			$loader->add_filter( 'ep_facet_include_taxonomies', $this, 'register_facets' );
 			$loader->add_filter( 'ep_post_formatted_args', $this, 'add_filters_to_query', 10, 3 );
@@ -123,11 +126,55 @@ class ElasticPress_Middleware {
 			$loader->add_filter( 'ep_facet_wp_query_aggs_facet', $this, 'remove_unused_aggregations', 99 );
 			$loader->add_filter( 'ep_set_sort', $this, 'sort_ep_by_date', 20, 2 );
 			$loader->add_filter( 'query_vars', $this, 'register_query_vars' );
+			$loader->add_filter( 'render_block_core/query-pagination-next', $this, 'nofollow_faceted_pager_links' );
+			$loader->add_filter( 'render_block_core/query-pagination-previous', $this, 'nofollow_faceted_pager_links' );
+			$loader->add_filter( 'render_block_core/query-pagination-numbers', $this, 'nofollow_faceted_pager_links' );
 
 			self::debug_log( 'ElasticPress Middleware initialized' );
 		} else {
 			self::debug_log( 'ElasticPress Facets class not available - skipping initialization' );
 		}
+	}
+
+	/**
+	 * Whether request params select a facet (any `ep_filter_*` or `ep_date_*` key).
+	 *
+	 * @param array $params Request params, usually `$_GET`.
+	 * @return bool
+	 */
+	public static function has_active_facet_filters( array $params ) {
+		foreach ( array_keys( $params ) as $key ) {
+			if ( str_starts_with( (string) $key, 'ep_filter_' ) || str_starts_with( (string) $key, 'ep_date_' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Mark pager links on faceted pages as nofollow so crawlers do not page through every filter set.
+	 *
+	 * @hook render_block_core/query-pagination-next
+	 * @hook render_block_core/query-pagination-previous
+	 * @hook render_block_core/query-pagination-numbers
+	 *
+	 * @param string $block_content Rendered block.
+	 * @return string
+	 */
+	public function nofollow_faceted_pager_links( $block_content ) {
+		// Read the raw query string: `$_GET` can hold facets injected for pretty permalinks.
+		wp_parse_str( (string) ( $_SERVER['QUERY_STRING'] ?? '' ), $query_params ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only check of param names.
+		if ( ! self::has_active_facet_filters( $query_params ) ) {
+			return $block_content;
+		}
+		$tags = new \WP_HTML_Tag_Processor( $block_content );
+		while ( $tags->next_tag( 'a' ) ) {
+			$rel = (string) $tags->get_attribute( 'rel' );
+			if ( ! preg_match( '/(^|\s)nofollow(\s|$)/i', $rel ) ) {
+				$tags->set_attribute( 'rel', trim( $rel . ' nofollow' ) );
+			}
+		}
+		return $tags->get_updated_html();
 	}
 
 	/**
@@ -308,6 +355,32 @@ class ElasticPress_Middleware {
 		} elseif ( $default ) {
 			$query->set( 'ep_is_facetable', false );
 		}
+	}
+
+	/**
+	 * Drop the aggregation request when the facets are cached, will not render,
+	 * or load from the REST endpoint after the page renders.
+	 *
+	 * The query stays facetable, so EP and add_filters_to_query() still apply the
+	 * selected ep_filter_* and ep_date_* values to the results.
+	 *
+	 * @hook pre_get_posts
+	 *
+	 * @param \WP_Query $query The query.
+	 */
+	public function skip_aggregations_when_unused( $query ) {
+		if ( ! $query->is_main_query() || ! $query->get( 'ep_facet' ) ) {
+			return;
+		}
+		if ( ! ElasticPress_Facets_API::returns_no_facets() && ! ElasticPress_Facets_API::preload_cached_facets( $query->query ) ) {
+			if ( ! Facet_Counts::defers_page_counts() ) {
+				return;
+			}
+			ElasticPress_Facets_API::defer_counts();
+		}
+		self::debug_log( 'Skipping facet aggregations', array( 'query' => $query->query ) );
+		$query->set( 'aggs', array() );
+		$query->set( 'ep_facet', false );
 	}
 
 	/**
