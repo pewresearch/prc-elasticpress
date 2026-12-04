@@ -234,6 +234,22 @@ class Date_Facets {
 	}
 
 	/**
+	 * Whether a post_filter clause is a date facet selection.
+	 *
+	 * @param mixed $clause Filter clause.
+	 * @return bool
+	 */
+	public static function is_facet_clause( $clause ) {
+		$name = is_array( $clause ) ? ( $clause['bool']['_name'] ?? null ) : null;
+		foreach ( self::slugs() as $slug ) {
+			if ( self::clause_name( $slug ) === $name ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Copy of a post_filter without one date facet's own clause.
 	 *
 	 * @param array  $post_filter Final post_filter.

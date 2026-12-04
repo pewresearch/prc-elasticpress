@@ -824,6 +824,63 @@ class ElasticPress_Middleware {
 	}
 
 	/**
+	 * Split post_filter into clauses every aggregation shares and the facet selections.
+	 *
+	 * Static clauses are every must_not and every must clause that is neither a
+	 * facet taxonomy selection nor a date facet selection.
+	 *
+	 * @param array $post_filter Final post_filter.
+	 * @return array{0: array, 1: array, 2: array} Static filter clauses, static must_not clauses, post_filter left with the facet selections.
+	 */
+	private function split_static_filters( array $post_filter ) {
+		$filter = array();
+		$must   = array();
+
+		foreach ( (array) ( $post_filter['bool']['must'] ?? array() ) as $clause ) {
+			$nested = array();
+			$this->collect_taxonomy_term_clauses( $clause, $nested );
+			if ( ! empty( $nested ) || Date_Facets::is_facet_clause( $clause ) ) {
+				$must[] = $clause;
+				continue;
+			}
+			$filter[] = $clause;
+		}
+
+		$must_not = array_values( (array) ( $post_filter['bool']['must_not'] ?? array() ) );
+
+		unset( $post_filter['bool']['must'], $post_filter['bool']['must_not'] );
+		if ( ! empty( $must ) ) {
+			$post_filter['bool']['must'] = $must;
+		}
+		if ( empty( $post_filter['bool'] ) ) {
+			$post_filter = array();
+		}
+
+		return array( $filter, $must_not, $post_filter );
+	}
+
+	/**
+	 * Run the static filters in the main query so every aggregation starts from the smaller set.
+	 *
+	 * @param array $formatted_args ES args.
+	 * @param array $filter         Static filter clauses.
+	 * @param array $must_not       Static must_not clauses.
+	 * @return array
+	 */
+	private function move_static_filters_to_query( array $formatted_args, array $filter, array $must_not ) {
+		$bool = array( 'must' => array( $formatted_args['query'] ?? array( 'match_all' => new \stdClass() ) ) );
+		if ( ! empty( $filter ) ) {
+			$bool['filter'] = $filter;
+		}
+		if ( ! empty( $must_not ) ) {
+			$bool['must_not'] = $must_not;
+		}
+
+		$formatted_args['query'] = array( 'bool' => $bool );
+		return $formatted_args;
+	}
+
+	/**
 	 * Append date facet filters and restructure taxonomy OR/AND groups.
 	 *
 	 * @hook ep_post_formatted_args
@@ -892,6 +949,25 @@ class ElasticPress_Middleware {
 
 		// Parent filter must not re-apply all facet filters onto every child agg.
 		$formatted_args['aggs']['terms']['filter'] = array( 'match_all' => new \stdClass() );
+
+		// Only when this method wraps every aggregation, so none loses a filter it relied on.
+		$wraps_all = 1 === count( $formatted_args['aggs'] );
+		foreach ( $formatted_args['aggs']['terms']['aggs'] as $agg_name => $agg_body ) {
+			$wraps_all = $wraps_all && is_array( $agg_body ) && (
+				isset( Date_Facets::AGGREGATIONS[ $agg_name ] )
+				|| ( taxonomy_exists( $agg_name ) && ! ( isset( $agg_body['filter'] ) && isset( $agg_body['aggs'] ) ) )
+			);
+		}
+
+		if ( $wraps_all && ! empty( $post_filter ) ) {
+			list( $static_filter, $static_must_not, $post_filter ) = $this->split_static_filters( $post_filter );
+			if ( empty( $post_filter ) ) {
+				unset( $formatted_args['post_filter'] );
+			} else {
+				$formatted_args['post_filter'] = $post_filter;
+			}
+			$formatted_args = $this->move_static_filters_to_query( $formatted_args, $static_filter, $static_must_not );
+		}
 
 		foreach ( $formatted_args['aggs']['terms']['aggs'] as $agg_name => $agg_body ) {
 			if ( ! is_array( $agg_body ) ) {
