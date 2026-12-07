@@ -246,7 +246,8 @@ class Plugin {
 	/**
 	 * Flag nonsense frontend search terms so we skip EP + MySQL work.
 	 *
-	 * Mirrors vip-config/redirects.php; defensive if a request reaches WordPress.
+	 * Mirrors vip-config/redirects.php and the facet-search-guard edge worker (non-Latin search URIs
+	 * and nonsense terms); defensive if a request reaches WordPress.
 	 * Runs after pub-listing / feed EP force-enable hooks so ep_integrate stays false.
 	 *
 	 * @hook pre_get_posts
@@ -263,12 +264,27 @@ class Plugin {
 			$raw = '';
 		}
 
-		if ( ! is_nonsense_search_term( $raw ) ) {
+		if ( ! is_nonsense_search_term( $raw ) && ! search_uri_has_non_latin( $this->get_request_uri() ) ) {
 			return;
 		}
 
 		$query->set( 'prc_nonsense_search', true );
 		$query->set( 'ep_integrate', false );
+	}
+
+	/**
+	 * The raw request URI, still percent-encoded.
+	 *
+	 * Not run through sanitize_text_field(): that strips %XX octets, which hides the characters that
+	 * search_uri_has_non_latin() looks for. The value is only compared, never output or stored.
+	 *
+	 * @return string
+	 */
+	private function get_request_uri(): string {
+		if ( ! isset( $_SERVER['REQUEST_URI'] ) || ! is_string( $_SERVER['REQUEST_URI'] ) ) {
+			return '';
+		}
+		return wp_unslash( $_SERVER['REQUEST_URI'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 	}
 
 	/**

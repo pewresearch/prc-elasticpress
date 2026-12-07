@@ -269,6 +269,25 @@ export function toggleSelection(current, value, type) {
 }
 
 /**
+ * Copy a selection with ep_sort__by_date set to match the sort-by-date state.
+ * Initial loads set the sort from the query var without adding that key to the
+ * selection, and facet navigations must not drop it.
+ *
+ * @param {Object|undefined} selected   - The selected facets
+ * @param {boolean}          sortByDate - Whether sort-by-date is active
+ * @return {Object} The selection to build a URL from
+ */
+export function withSortByDate(selected, sortByDate) {
+	const next = { ...selected };
+	if (sortByDate) {
+		next.ep_sort__by_date = true;
+	} else {
+		delete next.ep_sort__by_date;
+	}
+	return next;
+}
+
+/**
  * Log the debug banner and initial state when debug mode is on.
  *
  * @param {Object} state - The store state

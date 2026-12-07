@@ -38,12 +38,18 @@ import {
 	sortChoicesBySelection,
 	sortDropdownChoices,
 	toggleSelection,
+	withSortByDate,
 } from './facet-helpers';
 import './facet-counts';
+import * as prefetchHelpers from './prefetch';
+
+const hoverPrefetcher = prefetchHelpers.createHoverPrefetcher((next) =>
+	actions.prefetch(actions.constructNewUrl(next))
+);
 
 const { state, actions } = store('prc-ep/facets-context-provider', {
 	state: {
-		mouseEnterPreFetchTimer: 500,
+		mouseEnterPreFetchTimer: 150,
 		navigateTimer: 1000,
 		epSortByDate: false,
 		isProcessing: false,
@@ -60,16 +66,9 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			if (undefined === state.selected) {
 				return;
 			}
-			// Keep ep_sort__by_date in the URL when sort-by-date is active.
-			// Initial loads set epSortByDate from the query var without adding
-			// that key to state.selected; facet navigations must not drop it.
-			const selected = { ...state.selected };
-			if (state.epSortByDate) {
-				selected.ep_sort__by_date = true;
-			} else {
-				delete selected.ep_sort__by_date;
-			}
-			return actions.constructNewUrl(selected);
+			return actions.constructNewUrl(
+				withSortByDate(state.selected, state.epSortByDate)
+			);
 		},
 		get choices() {
 			const context = getContext();
@@ -349,7 +348,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 
 			// Process the new url. This will hit the server and return the new state.
 			const router = yield import('@wordpress/interactivity-router');
-			yield router.actions.navigate(newUrl);
+			yield prefetchHelpers.navigatePage(router, currentUrl, newUrl);
 
 			// console.log(
 			// 	'YIELD: Facets_Context_Provider <- updateResults::',
@@ -398,7 +397,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 				return;
 			}
 			state.prefetched.push(newUrl);
-			yield router.actions.prefetch(newUrl);
+			yield prefetchHelpers.prefetchPage(router, newUrl);
 		},
 		/**
 		 * Clear a facet or a facet value from the selected state.
@@ -453,18 +452,18 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			const { facetSlug } = getContext();
 			actions.onClear(facetSlug);
 		},
-		*onInputMouseEnter() {
-			const context = getContext();
-			const { value, selected } = context;
-			const currentSelected = selected || [];
-			const nextSelected = { ...currentSelected, [value]: value };
-			const nextUrl = actions.constructNewUrl(nextSelected);
-			// Prefetch the possible next url.
-			yield actions.prefetch(nextUrl);
+		onInputMouseEnter() {
+			// A disabled choice does nothing on click, so it is not prefetched.
+			if (state.isInputDisabled) {
+				return;
+			}
+			const { choice, facetSlug } = getContext();
+			hoverPrefetcher.schedule(
+				prefetchHelpers.selectionAfterClick(state, facetSlug, choice),
+				state.mouseEnterPreFetchTimer
+			);
 		},
-		onInputMouseLeave: withSyncEvent(() => {
-			// Intentionally empty: no hover-out behavior yet.
-		}),
+		onInputMouseLeave: () => hoverPrefetcher.cancel(),
 		onInputFocus: withSyncEvent(() => {
 			const context = getContext();
 			const { facetType } = context;

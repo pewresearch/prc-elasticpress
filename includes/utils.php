@@ -46,6 +46,26 @@ function is_nonsense_search_term( $term ) {
 }
 
 /**
+ * Whether a /search request URI has characters outside printable ASCII and Latin letters.
+ *
+ * Catches spam such as emoji and CJK search terms. The URI is percent-decoded first, so the check
+ * also covers encoded query values (ep_filter_*) and bytes that are not valid UTF-8.
+ *
+ * Keep in sync with prc_vip_search_uri_has_non_latin() in vip-config/redirects.php and with
+ * edge-workers/workers/facet-search-guard/assembly/spam.ts.
+ *
+ * @param string $request_uri Raw request URI, as in $_SERVER['REQUEST_URI'].
+ * @return bool True when the URI contains /search and a non-Latin character.
+ */
+function search_uri_has_non_latin( $request_uri ) {
+	$request_uri = (string) $request_uri;
+	if ( false === strpos( $request_uri, '/search' ) ) {
+		return false;
+	}
+	return 0 !== preg_match( '/[^\x20-\x7E' . SEARCH_LATIN_LETTERS . ']/u', rawurldecode( $request_uri ) );
+}
+
+/**
  * Format a label.
  *
  * @param string $label The label to format.
