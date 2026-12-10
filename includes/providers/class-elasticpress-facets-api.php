@@ -410,7 +410,7 @@ class ElasticPress_Facets_API {
 		if ( is_paged() && ElasticPress_Middleware::MAX_NAVIGABLE_PAGE < (int) get_query_var( 'paged' ) ) {
 			return true;
 		}
-		// Nonsense search terms (mirrors vip-config; defensive if request reaches WP).
+		// Nonsense search terms (mirrors the edge worker; defensive if request reaches WP).
 		if ( is_search() ) {
 			$search_term = get_query_var( 's' );
 			if ( ! is_string( $search_term ) || '' === $search_term ) {

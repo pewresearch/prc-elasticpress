@@ -49,7 +49,7 @@ define( 'PRC_ELASTICPRESS_VERSION', '1.0.0' );
 /**
  * Helper utilities
  */
-require plugin_dir_path( __FILE__ ) . 'includes/utils.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/utils.php';
 
 /**
  * The core plugin class that is used to define the hooks that initialize the various components.

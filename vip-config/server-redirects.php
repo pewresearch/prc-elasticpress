@@ -6,6 +6,7 @@
  * No WordPress APIs, Composer autoload, or plugin bootstrap.
  *
  * Handles:
+ * - Search spam (nonsense /search/{term}/ terms, non-Latin /search URIs) → 404 before WordPress loads
  * - Legacy ?s= search → /search/{term}
  * - Legacy FacetWP underscore query params → ep_filter_* (taxonomies) and ep_date_* (years, time since)
  *
@@ -23,8 +24,71 @@ if ( ! function_exists( 'prc_elasticpress_server_redirects' ) ) {
 	 * @return void
 	 */
 	function prc_elasticpress_server_redirects( $http_host, $request_uri, $full_url, $request_path ) {
+		prc_elasticpress_block_search_spam( $http_host, $request_uri, $full_url, $request_path );
 		prc_elasticpress_redirect_legacy_search( $http_host, $request_uri, $full_url, $request_path );
 		prc_elasticpress_redirect_legacy_facet_params( $http_host, $request_uri, $full_url, $request_path );
+	}
+}
+
+if ( ! function_exists( 'prc_elasticpress_is_search_spam_request' ) ) {
+	/**
+	 * Whether a request URI is search spam: a nonsense /search/{term}/ term or a non-Latin /search URI.
+	 *
+	 * The term is form-decoded from the raw URI, so `+` is a space and doubled separators such as
+	 * /search/is++mary++trump/ stay visible. The rules live in includes/utils.php and are shared with the
+	 * plugin hook; the facet-search-guard edge worker mirrors them in assembly/spam.ts.
+	 *
+	 * @param string $request_uri Raw request URI (path + query).
+	 * @return bool
+	 */
+	function prc_elasticpress_is_search_spam_request( $request_uri ) {
+		$request_uri = (string) $request_uri;
+		if ( false === strpos( $request_uri, '/search' ) ) {
+			return false;
+		}
+
+		$utils = dirname( __DIR__ ) . '/includes/utils.php';
+		if ( ! is_readable( $utils ) ) {
+			return false;
+		}
+		require_once $utils;
+
+		$matches = array();
+		if ( preg_match( '#/search/([^/?]+)#', $request_uri, $matches ) && \PRC\Platform\ElasticPress\is_nonsense_search_term( urldecode( $matches[1] ) ) ) {
+			return true;
+		}
+
+		return \PRC\Platform\ElasticPress\search_uri_has_non_latin( $request_uri );
+	}
+}
+
+if ( ! function_exists( 'prc_elasticpress_block_search_spam' ) ) {
+	/**
+	 * Answer search spam with a bare 404 before WordPress, ElasticPress, or MySQL run.
+	 *
+	 * Runs for every request method. The edge worker only judges GET and HEAD, and it fails open.
+	 * Plugin::reject_nonsense_search_term() stays as the backstop for anything that gets past this.
+	 *
+	 * @param string $http_host    Request host.
+	 * @param string $request_uri  Full request URI (path + query).
+	 * @param string $full_url     Absolute URL built from host + URI.
+	 * @param string $request_path Request path without query string.
+	 * @return void
+	 */
+	function prc_elasticpress_block_search_spam( $http_host, $request_uri, $full_url, $request_path ) {
+		unset( $http_host, $full_url, $request_path );
+
+		if ( ! prc_elasticpress_is_search_spam_request( $request_uri ) ) {
+			return;
+		}
+
+		http_response_code( 404 );
+		header( 'Content-Type: text/plain; charset=utf-8' );
+		header( 'Cache-Control: public, max-age=300' );
+		header( 'X-Robots-Tag: noindex' );
+		header( 'X-PRC-Search-Spam: origin' );
+		echo 'Not Found';
+		exit;
 	}
 }
 

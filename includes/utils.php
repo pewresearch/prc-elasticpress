@@ -2,6 +2,9 @@
 /**
  * ElasticPress utility functions.
  *
+ * The vip-config server-redirects contributor loads this file before WordPress boots, to 404 search spam. Keep
+ * the top level to declarations only: no WordPress calls and no side effects at load time.
+ *
  * @package PRC\Platform\ElasticPress
  */
 
@@ -11,15 +14,16 @@ namespace PRC\Platform\ElasticPress;
  * Latin letters for search-term regex character classes (with the /u flag): ASCII, Latin-1 letters
  * (not × or ÷), Latin Extended-A/B, Latin Extended Additional, and combining diacritical marks.
  *
- * Keep in sync with PRC_VIP_SEARCH_LATIN_LETTERS in vip-config/redirects.php.
+ * Keep in sync with the Latin ranges in edge-workers/workers/facet-search-guard/assembly/spam.ts.
  */
 const SEARCH_LATIN_LETTERS = 'A-Za-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{024F}\x{1E00}-\x{1EFF}\x{0300}-\x{036F}';
 
 /**
  * Whether a search term looks like spam / nonsense.
  *
- * Keep in sync with prc_vip_is_nonsense_search_term() in vip-config/redirects.php.
- * vip-config cannot depend on this plugin, so the heuristic is duplicated there.
+ * Keep in sync with isNonsenseSearchTerm() in edge-workers/workers/facet-search-guard/assembly/spam.ts.
+ * The edge worker cannot call PHP, so the heuristic is duplicated there. The shared cases in
+ * tests/edge-workers/fixtures/search-spam-cases.json test both copies.
  *
  * @param string $term Decoded search term. A '+' is a literal plus (a search operator), not a space.
  * @return bool
@@ -51,8 +55,7 @@ function is_nonsense_search_term( $term ) {
  * Catches spam such as emoji and CJK search terms. The URI is percent-decoded first, so the check
  * also covers encoded query values (ep_filter_*) and bytes that are not valid UTF-8.
  *
- * Keep in sync with prc_vip_search_uri_has_non_latin() in vip-config/redirects.php and with
- * edge-workers/workers/facet-search-guard/assembly/spam.ts.
+ * Keep in sync with uriHasNonLatin() in edge-workers/workers/facet-search-guard/assembly/spam.ts.
  *
  * @param string $request_uri Raw request URI, as in $_SERVER['REQUEST_URI'].
  * @return bool True when the URI contains /search and a non-Latin character.

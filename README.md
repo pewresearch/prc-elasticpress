@@ -18,7 +18,7 @@ Canonical ElasticPress / VIP Search integration for PRC Platform: search hardeni
 
 **JS (client):** Blocks under `src/` drive selection, URL construction (`ep_filter_*`, `ep_date_*`), and result refresh via the Interactivity API.
 
-**Legacy URLs:** `plugins/prc-elasticpress/vip-config/server-redirects.php` (loaded from root `vip-config` before WP boots).
+**Legacy URLs and search spam:** `plugins/prc-elasticpress/vip-config/server-redirects.php` (loaded from root `vip-config` before WP boots). It redirects legacy `?s=` and facet params, and answers nonsense `/search/{term}/` and non-Latin `/search` URLs with a 404.
 
 ## Blocks
 
@@ -74,7 +74,7 @@ npx turbo build --filter=@prc/elasticpress
 | `includes/class-plugin.php`                                              | Search integration, sanitization, robots, facet bootstrap                |
 | `includes/class-admin-dataview-search.php`                               | Admin DataViews search fields, unpublished statuses, chart `design_slug` |
 | `includes/providers/`                                                    | Middleware + Facets API                                                  |
-| `vip-config/server-redirects.php`                                        | Pre-WordPress search + legacy facet redirects                            |
+| `vip-config/server-redirects.php`                                        | Pre-WordPress search spam 404 + legacy search/facet redirects            |
 | `src/`                                                                   | Facet blocks                                                             |
 | [`docs/plugins/prc-elasticpress/`](../../docs/plugins/prc-elasticpress/) | Plugin docs (architecture, blocks, REST, troubleshooting)                |
 

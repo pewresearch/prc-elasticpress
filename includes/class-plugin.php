@@ -240,14 +240,21 @@ class Plugin {
 			$raw = isset( $query->query['s'] ) && is_string( $query->query['s'] ) ? $query->query['s'] : '';
 		}
 
+		// sanitize_text_field() collapses runs of whitespace, which hides the doubled separators in
+		// /search/is++mary++trump/. Judge the term as WordPress parsed it, before it is sanitized.
+		if ( $is_frontend_search && '' !== $raw ) {
+			$query->set( 'prc_raw_term_nonsense', is_nonsense_search_term( $raw ) );
+		}
+
 		$query->set( 's', $this->sanitize_search_string( $raw ) );
 	}
 
 	/**
 	 * Flag nonsense frontend search terms so we skip EP + MySQL work.
 	 *
-	 * Mirrors vip-config/redirects.php and the facet-search-guard edge worker (non-Latin search URIs
-	 * and nonsense terms); defensive if a request reaches WordPress.
+	 * Mirrors the facet-search-guard edge worker (non-Latin search URIs and nonsense terms), which
+	 * redirects these requests before WordPress, and vip-config/server-redirects.php 404s them before WordPress boots.
+	 * This is the backstop if one still reaches WordPress.
 	 * Runs after pub-listing / feed EP force-enable hooks so ep_integrate stays false.
 	 *
 	 * @hook pre_get_posts
@@ -264,7 +271,7 @@ class Plugin {
 			$raw = '';
 		}
 
-		if ( ! is_nonsense_search_term( $raw ) && ! search_uri_has_non_latin( $this->get_request_uri() ) ) {
+		if ( ! $query->get( 'prc_raw_term_nonsense', false ) && ! is_nonsense_search_term( $raw ) && ! search_uri_has_non_latin( $this->get_request_uri() ) ) {
 			return;
 		}
 
