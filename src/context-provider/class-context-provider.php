@@ -216,13 +216,17 @@ class Context_Provider {
 		}
 		$content = $tag->get_updated_html();
 
+		$total_rows = (int) ( $this->pagination['total_rows'] ?? 0 );
+		$wrapper    = array(
+			'data-wp-class--is-degraded' => 'prc-ep/facets-context-provider::state.isDisabled',
+		);
+		if ( 0 === $total_rows ) {
+			$wrapper['class'] = 'no-posts';
+		}
+
 		return wp_sprintf(
 			'<div %1$s>%2$s</div>',
-			get_block_wrapper_attributes(
-				array(
-					'data-wp-class--is-degraded' => 'prc-ep/facets-context-provider::state.isDisabled',
-				),
-			),
+			get_block_wrapper_attributes( $wrapper ),
 			$content,
 		);
 	}
