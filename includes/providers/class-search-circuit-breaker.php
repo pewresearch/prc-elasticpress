@@ -111,6 +111,23 @@ class Search_Circuit_Breaker {
 	const BUCKET_VAR = 'prc_ep_breaker_bucket';
 
 	/**
+	 * Option that switches the breaker on or off. Any value in OFF_VALUES turns it off; anything else, or no option, leaves it on.
+	 */
+	const OPTION_NAME = 'prc_elasticpress_search_breaker';
+
+	/**
+	 * Option values that switch the breaker off.
+	 */
+	const OFF_VALUES = array( 'off', '0', 'false', 'no', 'disabled' );
+
+	/**
+	 * The option's value for this request, read once.
+	 *
+	 * @var bool|null
+	 */
+	private ?bool $option_enabled = null;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Loader $loader The loader.
@@ -267,7 +284,26 @@ class Search_Circuit_Breaker {
 			&& false !== $query->get( 'ep_integrate' )
 			&& ! $query->get( 'prc_nonsense_search' )
 			&& ! $query->get( 'prc_facets_ep_page_cap_exceeded' )
-			&& (bool) apply_filters( 'prc_elasticpress_search_breaker_enabled', true );
+			&& $this->is_enabled();
+	}
+
+	/**
+	 * Whether the breaker is switched on.
+	 *
+	 * The option `prc_elasticpress_search_breaker` turns it off without a deploy:
+	 * `wp option update prc_elasticpress_search_breaker off`. The default is on. The option autoloads and
+	 * is read once per request. The filter `prc_elasticpress_search_breaker_enabled` gets the option's
+	 * result and has the last word. When this returns false the breaker reads and writes no cache state.
+	 *
+	 * @return bool
+	 */
+	private function is_enabled(): bool {
+		if ( null === $this->option_enabled ) {
+			$value                = get_option( self::OPTION_NAME, 'on' );
+			$this->option_enabled = ! ( is_scalar( $value ) && in_array( strtolower( trim( (string) $value ) ), self::OFF_VALUES, true ) );
+		}
+
+		return (bool) apply_filters( 'prc_elasticpress_search_breaker_enabled', $this->option_enabled );
 	}
 
 	/**

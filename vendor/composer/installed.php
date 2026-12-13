@@ -3,7 +3,7 @@
         'name' => 'pewresearch/prc-elasticpress',
         'pretty_version' => 'dev-trunk',
         'version' => 'dev-trunk',
-        'reference' => 'd21f9fdf99d8b73e27132be62939647e285e47d3',
+        'reference' => '2e2319b6345124a022fbee9e2a9846cb0094d28e',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -22,7 +22,7 @@
         'pewresearch/prc-elasticpress' => array(
             'pretty_version' => 'dev-trunk',
             'version' => 'dev-trunk',
-            'reference' => 'd21f9fdf99d8b73e27132be62939647e285e47d3',
+            'reference' => '2e2319b6345124a022fbee9e2a9846cb0094d28e',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
