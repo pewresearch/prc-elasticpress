@@ -106,6 +106,8 @@ class Plugin {
 		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-facet-term-index.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-date-facets.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-elasticpress-middleware.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-search-circuit-breaker.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/class-search-edge-cache.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-admin-dataview-search.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-rest-api.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-block-migrations.php';
@@ -140,9 +142,11 @@ class Plugin {
 		$this->loader->add_filter( 'posts_pre_query', $this, 'skip_mysql_fallback_for_search', 11, 2 );
 		$this->loader->add_filter( 'pre_handle_404', $this, 'keep_unavailable_search_out_of_404', 10, 2 );
 
+		new Search_Edge_Cache( $this->get_loader() );
 		new Admin_Dataview_Search( $this->get_loader() );
 		new Rest_API( $this->get_loader() );
 		new ElasticPress_Middleware( $this->get_loader() );
+		new Search_Circuit_Breaker( $this->get_loader() );
 		new Facet_Counts( $this->get_loader() );
 		new Facet_Term_Index( $this->get_loader() );
 		new Block_Migrations( $this->get_loader() );
@@ -431,7 +435,7 @@ class Plugin {
 	 * @param mixed $query Query.
 	 * @return bool
 	 */
-	private function is_frontend_search( $query ) {
+	public static function is_frontend_search( $query ) {
 		return $query instanceof \WP_Query
 			&& ! is_admin()
 			&& ! wp_is_serving_rest_request()
@@ -456,7 +460,7 @@ class Plugin {
 	public function set_search_request_timeout( $request_args, $path, $index, $type, $query, $query_args, $query_object = null ) {
 		unset( $path, $index, $type, $query, $query_args );
 
-		if ( $this->is_frontend_search( $query_object ) ) {
+		if ( self::is_frontend_search( $query_object ) ) {
 			$request_args['timeout'] = min( self::SEARCH_REQUEST_TIMEOUT, $request_args['timeout'] ?? self::SEARCH_REQUEST_TIMEOUT );
 		}
 
@@ -467,8 +471,10 @@ class Plugin {
 	 * Return no posts when ElasticPress fails on a front-end search.
 	 *
 	 * ElasticPress hands a failed query to MySQL, a SQL_CALC_FOUND_ROWS ... LIKE
-	 * scan of the posts table that takes seconds. An empty, uncached page with a
-	 * "temporarily unavailable" message costs less.
+	 * scan of the posts table that takes seconds. An empty page with a
+	 * "temporarily unavailable" message costs less. The no-cache headers here keep
+	 * logged-in users and any request that skips Search_Edge_Cache uncached;
+	 * Search_Edge_Cache lets the edge keep the page for a minute for anonymous visitors.
 	 *
 	 * @hook posts_pre_query
 	 *
@@ -477,7 +483,7 @@ class Plugin {
 	 * @return array|null
 	 */
 	public function skip_mysql_fallback_for_search( $posts, $query ) {
-		if ( null !== $posts || ! $this->is_frontend_search( $query ) || false !== ( $query->elasticsearch_success ?? null ) ) {
+		if ( null !== $posts || ! self::is_frontend_search( $query ) || false !== ( $query->elasticsearch_success ?? null ) ) {
 			return $posts;
 		}
 

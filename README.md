@@ -47,18 +47,19 @@ Temporary aliases keep old `prc-platform/facet*` names rendering until DB-stored
 
 Frontend HTML `/search*` integrates via facets middleware. Additional hooks cover REST/feed gaps:
 
-| Hook                                                   | Scope                       | Behavior                                                                                                 |
-| ------------------------------------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `pre_get_posts` → `integrate_search_queries`           | REST search + search feeds  | Sets `ep_integrate=true` when `REST_REQUEST` or `is_feed()`                                              |
-| `rest_post_query` → `integrate_rest_post_search`       | `/wp/v2/posts?search=…`     | Sanitizes term + sets `ep_integrate=true`                                                                |
-| `prc_wp_admin_dataview` query flag                     | Admin DataViews lists       | Shell/`Search_Query` sets `ep_integrate` (not trash-only); `Admin_Dataview_Search` expands search fields |
-| `ep_indexable_post_status`                             | Index                       | Adds `draft`, `pending`, `private`, `future`; never `trash`                                              |
-| `pre_get_posts` → `sanitize_search_term`               | Frontend + REST + DataViews | Truncates `s` to 100 chars                                                                               |
-| `pre_get_posts` → `reject_nonsense_search_term`        | Frontend main search        | Flags spammy `s` (consecutive `++`, noise-only); short-circuits + 404                                    |
-| `ElasticPress_Middleware::MAX_NAVIGABLE_PAGE`          | Facet aggregations          | Skip facets past page **100** (pager still uses ES window)                                               |
-| `ElasticPress_Middleware::MAX_SEARCH_PAGE`             | Search pagination           | 404 past page **20**, in WordPress and pre-WordPress (`vip-config/server-redirects.php`)                 |
-| `ep_query_request_args` → `set_search_request_timeout` | Front-end search            | 2s ES request timeout (`Plugin::SEARCH_REQUEST_TIMEOUT`)                                                 |
-| `posts_pre_query` → `skip_mysql_fallback_for_search`   | Front-end search            | ES failure returns no posts and a "temporarily unavailable" message instead of a MySQL `LIKE` scan       |
+| Hook                                                   | Scope                       | Behavior                                                                                                  |
+| ------------------------------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pre_get_posts` → `integrate_search_queries`           | REST search + search feeds  | Sets `ep_integrate=true` when `REST_REQUEST` or `is_feed()`                                               |
+| `rest_post_query` → `integrate_rest_post_search`       | `/wp/v2/posts?search=…`     | Sanitizes term + sets `ep_integrate=true`                                                                 |
+| `prc_wp_admin_dataview` query flag                     | Admin DataViews lists       | Shell/`Search_Query` sets `ep_integrate` (not trash-only); `Admin_Dataview_Search` expands search fields  |
+| `ep_indexable_post_status`                             | Index                       | Adds `draft`, `pending`, `private`, `future`; never `trash`                                               |
+| `pre_get_posts` → `sanitize_search_term`               | Frontend + REST + DataViews | Truncates `s` to 100 chars                                                                                |
+| `pre_get_posts` → `reject_nonsense_search_term`        | Frontend main search        | Flags spammy `s` (consecutive `++`, noise-only); short-circuits + 404                                     |
+| `ElasticPress_Middleware::MAX_NAVIGABLE_PAGE`          | Facet aggregations          | Skip facets past page **100** (pager still uses ES window)                                                |
+| `ElasticPress_Middleware::MAX_SEARCH_PAGE`             | Search pagination           | 404 past page **20**, in WordPress and pre-WordPress (`vip-config/server-redirects.php`)                  |
+| `ep_query_request_args` → `set_search_request_timeout` | Front-end search            | 2s ES request timeout (`Plugin::SEARCH_REQUEST_TIMEOUT`)                                                  |
+| `posts_pre_query` → `skip_mysql_fallback_for_search`   | Front-end search            | ES failure returns no posts and a "temporarily unavailable" message instead of a MySQL `LIKE` scan        |
+| `posts_pre_query` → `Search_Circuit_Breaker`           | Front-end search only       | 10 failures a minute open a 45s breaker that skips ES and shows the unavailable page; one probe closes it |
 
 ## Debugging
 
