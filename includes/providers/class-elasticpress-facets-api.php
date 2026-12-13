@@ -454,6 +454,12 @@ class ElasticPress_Facets_API {
 			return array();
 		}
 
+		global $wp_query;
+		if ( $wp_query instanceof \WP_Query && $wp_query->get( 'prc_ep_search_unavailable' ) ) {
+			$this->is_degraded = true;
+			return $this->get_degraded_facet_shells();
+		}
+
 		if ( isset( self::$preloaded[ $this->cache_key ] ) ) {
 			return self::$preloaded[ $this->cache_key ];
 		}
@@ -542,7 +548,7 @@ class ElasticPress_Facets_API {
 
 		// Prefer the query's (already capped) max_num_pages; fall back to a local cap.
 		$total_pages = (int) $wp_query->max_num_pages;
-		$max_pages   = ElasticPress_Middleware::get_max_paginated_pages( $per_page );
+		$max_pages   = ElasticPress_Middleware::get_max_query_pages( $wp_query );
 		if ( $total_pages > $max_pages ) {
 			$total_pages = $max_pages;
 		}
@@ -554,6 +560,8 @@ class ElasticPress_Facets_API {
 			// Capped navigable pages (ES max result window / per_page).
 			'total_pages' => $total_pages,
 			'page'        => $page,
+			// ES failed and the MySQL fallback was skipped.
+			'unavailable' => (bool) $wp_query->get( 'prc_ep_search_unavailable' ),
 		);
 	}
 }

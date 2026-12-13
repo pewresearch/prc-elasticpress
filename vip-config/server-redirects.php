@@ -7,11 +7,62 @@
  *
  * Handles:
  * - Search spam (nonsense /search/{term}/ terms, non-Latin /search URIs) → 404 before WordPress loads
+ * - Search result pages past PRC_ELASTICPRESS_MAX_SEARCH_PAGE → cacheable 404
  * - Legacy ?s= search → /search/{term}
  * - Legacy FacetWP underscore query params → ep_filter_* (taxonomies) and ep_date_* (years, time since)
  *
  * @package PRC\Platform\ElasticPress
  */
+
+// Keep in sync with PRC\Platform\ElasticPress\ElasticPress_Middleware::MAX_SEARCH_PAGE.
+if ( ! defined( 'PRC_ELASTICPRESS_MAX_SEARCH_PAGE' ) ) {
+	define( 'PRC_ELASTICPRESS_MAX_SEARCH_PAGE', 20 );
+}
+
+if ( ! function_exists( 'prc_elasticpress_search_page_past_cap' ) ) {
+	/**
+	 * Whether a request is a search results page past PRC_ELASTICPRESS_MAX_SEARCH_PAGE.
+	 *
+	 * Matches /search/{term}/page/N/ and the legacy /page/N/?s={term}, under any site prefix.
+	 *
+	 * @param string              $request_path Request path without query string.
+	 * @param array<string,mixed> $query_args   Parsed query args ($_GET).
+	 * @return bool
+	 */
+	function prc_elasticpress_search_page_past_cap( $request_path, $query_args ) {
+		$matches = array();
+		if ( preg_match( '#/search/[^/]+/page/(\d+)/?$#', (string) $request_path, $matches ) ) {
+			return (int) $matches[1] > PRC_ELASTICPRESS_MAX_SEARCH_PAGE;
+		}
+		if ( empty( $query_args['s'] ) || ! preg_match( '#/page/(\d+)/?$#', (string) $request_path, $matches ) ) {
+			return false;
+		}
+		return (int) $matches[1] > PRC_ELASTICPRESS_MAX_SEARCH_PAGE;
+	}
+}
+
+if ( ! function_exists( 'prc_elasticpress_not_found_deep_search_pages' ) ) {
+	/**
+	 * Send a cacheable 404 for search pages past the cap, before WordPress, ES, or MySQL run.
+	 *
+	 * The pager never links past the cap, so only crawlers request these pages.
+	 *
+	 * @param string $request_path Request path without query string.
+	 * @return void
+	 */
+	function prc_elasticpress_not_found_deep_search_pages( $request_path ) {
+		if ( ! prc_elasticpress_search_page_past_cap( $request_path, $_GET ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+
+		http_response_code( 404 );
+		header( 'Content-Type: text/plain; charset=utf-8' );
+		header( 'Cache-Control: public, max-age=3600' );
+		header( 'X-Robots-Tag: noindex, nofollow' );
+		echo 'Not Found';
+		exit;
+	}
+}
 
 if ( ! function_exists( 'prc_elasticpress_server_redirects' ) ) {
 	/**
@@ -25,6 +76,8 @@ if ( ! function_exists( 'prc_elasticpress_server_redirects' ) ) {
 	 */
 	function prc_elasticpress_server_redirects( $http_host, $request_uri, $full_url, $request_path ) {
 		prc_elasticpress_block_search_spam( $http_host, $request_uri, $full_url, $request_path );
+		// Before the ?s= redirect, which would send /page/N/?s= requests to page 1.
+		prc_elasticpress_not_found_deep_search_pages( $request_path );
 		prc_elasticpress_redirect_legacy_search( $http_host, $request_uri, $full_url, $request_path );
 		prc_elasticpress_redirect_legacy_facet_params( $http_host, $request_uri, $full_url, $request_path );
 	}

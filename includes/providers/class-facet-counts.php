@@ -211,6 +211,10 @@ class Facet_Counts {
 			$timed_out = $timed_out || ! empty( $response['timed_out'] );
 			return $response;
 		};
+		// After ElasticPress's get_es_posts (10): a failed ES request must not fall back to MySQL.
+		$skip_mysql = static function ( $posts, $wp_query_object ) {
+			return null === $posts && false === ( $wp_query_object->elasticsearch_success ?? null ) ? array() : $posts;
+		};
 
 		// is_main_query(), the facet hooks, and get_facets() read these globals.
 		$saved = array( $wp_query, $wp_the_query );
@@ -219,6 +223,7 @@ class Facet_Counts {
 		list( $wp_query, $wp_the_query ) = array( $query, $query ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		add_filter( 'ep_post_formatted_args', $counts_only, 99 );
 		add_filter( 'ep_valid_response', $on_response, 1 );
+		add_filter( 'posts_pre_query', $skip_mysql, 11, 2 );
 		try {
 			$query->query( $query_args );
 
@@ -230,6 +235,7 @@ class Facet_Counts {
 		} finally {
 			remove_filter( 'ep_post_formatted_args', $counts_only, 99 );
 			remove_filter( 'ep_valid_response', $on_response, 1 );
+			remove_filter( 'posts_pre_query', $skip_mysql, 11 );
 			list( $wp_query, $wp_the_query ) = $saved; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		}
 	}

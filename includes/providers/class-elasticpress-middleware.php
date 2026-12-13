@@ -43,6 +43,14 @@ class ElasticPress_Middleware {
 	const MAX_NAVIGABLE_PAGE = 100;
 
 	/**
+	 * Last navigable page of search results.
+	 *
+	 * Deeper search pages 404 before ES or MySQL runs. Keep in sync with
+	 * PRC_ELASTICPRESS_MAX_SEARCH_PAGE in vip-config/server-redirects.php.
+	 */
+	const MAX_SEARCH_PAGE = 20;
+
+	/**
 	 * Terms aggregation size for taxonomies with more than 100 terms.
 	 *
 	 * Live term counts (read-only REST totals, 2026-11-16): bylines 630,
@@ -197,6 +205,17 @@ class ElasticPress_Middleware {
 	}
 
 	/**
+	 * Max navigable pages for a query: the ES window, and MAX_SEARCH_PAGE for searches.
+	 *
+	 * @param \WP_Query $query Query.
+	 * @return int
+	 */
+	public static function get_max_query_pages( $query ) {
+		$max_pages = self::get_max_paginated_pages( self::get_query_posts_per_page( $query ) );
+		return $query->is_search() ? min( $max_pages, self::MAX_SEARCH_PAGE ) : $max_pages;
+	}
+
+	/**
 	 * Resolve posts_per_page for a query (falls back to Reading setting).
 	 *
 	 * @param \WP_Query $query Query.
@@ -214,7 +233,7 @@ class ElasticPress_Middleware {
 	}
 
 	/**
-	 * Flag main pub-listing queries whose paged offset would exceed the ES window.
+	 * Flag main pub-listing queries whose paged offset would exceed the ES window, or MAX_SEARCH_PAGE for searches.
 	 *
 	 * @hook pre_get_posts
 	 * @param \WP_Query $query The query.
@@ -229,7 +248,7 @@ class ElasticPress_Middleware {
 			return;
 		}
 
-		$max_pages = self::get_max_paginated_pages( self::get_query_posts_per_page( $query ) );
+		$max_pages = self::get_max_query_pages( $query );
 		if ( $paged > $max_pages ) {
 			self::debug_log(
 				'Pub listing page exceeds EP max result window',
@@ -279,7 +298,7 @@ class ElasticPress_Middleware {
 			return $posts;
 		}
 
-		$max_pages = self::get_max_paginated_pages( self::get_query_posts_per_page( $query ) );
+		$max_pages = self::get_max_query_pages( $query );
 		if ( (int) $query->max_num_pages > $max_pages ) {
 			$query->max_num_pages = $max_pages;
 		}

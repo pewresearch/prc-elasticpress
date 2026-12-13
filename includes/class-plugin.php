@@ -65,6 +65,15 @@ class Plugin {
 	const EXCLUDED_SEARCH_TITLES = array( 'methodology', 'acknowledgements', 'acknowledgments' );
 
 	/**
+	 * HTTP timeout in seconds for front-end search requests to ElasticPress.
+	 *
+	 * WordPress applies its 5 second default to ElasticPress queries.
+	 *
+	 * @var int
+	 */
+	const SEARCH_REQUEST_TIMEOUT = 2;
+
+	/**
 	 * Define the core functionality of the platform as initialized by hooks.
 	 *
 	 * @since    1.0.0
@@ -126,6 +135,10 @@ class Plugin {
 		$this->loader->add_filter( 'ep_set_sort', $this, 'ep_sort_by_date', 10, 2 );
 		$this->loader->add_filter( 'ep_highlight_should_add_clause', $this, 'ep_enable_highlighting', 10, 4 );
 		$this->loader->add_filter( 'ep_post_formatted_args', $this, 'exclude_titles_from_search', 20, 3 );
+		$this->loader->add_filter( 'ep_query_request_args', $this, 'set_search_request_timeout', 10, 7 );
+		// After ElasticPress's get_es_posts (10) reports elasticsearch_success.
+		$this->loader->add_filter( 'posts_pre_query', $this, 'skip_mysql_fallback_for_search', 11, 2 );
+		$this->loader->add_filter( 'pre_handle_404', $this, 'keep_unavailable_search_out_of_404', 10, 2 );
 
 		new Admin_Dataview_Search( $this->get_loader() );
 		new Rest_API( $this->get_loader() );
@@ -410,6 +423,85 @@ class Plugin {
 		$args['ep_integrate'] = true;
 
 		return $args;
+	}
+
+	/**
+	 * Whether a query is the main query of a front-end search page or feed.
+	 *
+	 * @param mixed $query Query.
+	 * @return bool
+	 */
+	private function is_frontend_search( $query ) {
+		return $query instanceof \WP_Query
+			&& ! is_admin()
+			&& ! wp_is_serving_rest_request()
+			&& $query->is_main_query()
+			&& $query->is_search();
+	}
+
+	/**
+	 * Cap the HTTP timeout of front-end search requests to ElasticPress.
+	 *
+	 * @hook ep_query_request_args
+	 *
+	 * @param array      $request_args Request args.
+	 * @param string     $path         Request path.
+	 * @param string     $index        Index name.
+	 * @param string     $type         Index type.
+	 * @param array      $query        ES query.
+	 * @param array      $query_args   WP_Query args.
+	 * @param mixed|null $query_object WP_Query.
+	 * @return array
+	 */
+	public function set_search_request_timeout( $request_args, $path, $index, $type, $query, $query_args, $query_object = null ) {
+		unset( $path, $index, $type, $query, $query_args );
+
+		if ( $this->is_frontend_search( $query_object ) ) {
+			$request_args['timeout'] = min( self::SEARCH_REQUEST_TIMEOUT, $request_args['timeout'] ?? self::SEARCH_REQUEST_TIMEOUT );
+		}
+
+		return $request_args;
+	}
+
+	/**
+	 * Return no posts when ElasticPress fails on a front-end search.
+	 *
+	 * ElasticPress hands a failed query to MySQL, a SQL_CALC_FOUND_ROWS ... LIKE
+	 * scan of the posts table that takes seconds. An empty, uncached page with a
+	 * "temporarily unavailable" message costs less.
+	 *
+	 * @hook posts_pre_query
+	 *
+	 * @param array|null $posts Posts (null to continue).
+	 * @param \WP_Query  $query Query.
+	 * @return array|null
+	 */
+	public function skip_mysql_fallback_for_search( $posts, $query ) {
+		if ( null !== $posts || ! $this->is_frontend_search( $query ) || false !== ( $query->elasticsearch_success ?? null ) ) {
+			return $posts;
+		}
+
+		$query->set( 'prc_ep_search_unavailable', true );
+		$query->found_posts   = 0;
+		$query->max_num_pages = 0;
+		nocache_headers();
+
+		return array();
+	}
+
+	/**
+	 * Show the "temporarily unavailable" page on deep search pages instead of a 404.
+	 *
+	 * WordPress 404s a paged request with no posts.
+	 *
+	 * @hook pre_handle_404
+	 *
+	 * @param bool      $preempt  Whether to short-circuit the 404 handling.
+	 * @param \WP_Query $wp_query Query.
+	 * @return bool
+	 */
+	public function keep_unavailable_search_out_of_404( $preempt, $wp_query ) {
+		return $wp_query instanceof \WP_Query && $wp_query->get( 'prc_ep_search_unavailable' ) ? true : $preempt;
 	}
 
 	/**
