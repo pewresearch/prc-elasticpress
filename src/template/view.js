@@ -28,10 +28,10 @@ import {
 	debugLog,
 	debugPerformance,
 	filterChoicesBySearch,
+	formatCount,
 	getPropertyFromObjects,
 	hasSameFacetQueryArgs,
 	highlightListboxChoice,
-	labelWithCount,
 	leaveTeamDatasetsPath,
 	nextActiveIndex,
 	slugToLabel,
@@ -40,7 +40,6 @@ import {
 	toggleSelection,
 	withSortByDate,
 } from './facet-helpers';
-import './facet-counts';
 import * as prefetchHelpers from './prefetch';
 
 const hoverPrefetcher = prefetchHelpers.createHoverPrefetcher((next) =>
@@ -149,8 +148,8 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			return facets[facetSlug].selected.includes(value);
 		},
 		get isInputDisabled() {
-			// ES degraded mode and counts still loading disable all controls.
-			if (state.isDisabled || state.facetsPending) {
+			// ES degraded mode disables all controls.
+			if (state.isDisabled) {
 				return true;
 			}
 			const context = getContext();
@@ -200,7 +199,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 				value,
 				state.facets[facetSlug].choices
 			);
-			return labelWithCount(label, count, state.facetsPending);
+			return `${label} (${formatCount(count)})`;
 		},
 		get inputId() {
 			const context = getContext();
@@ -247,12 +246,12 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			// Return the choices as an array of objects with the following properties:
 			// - value: The value of the choice.
 			// - label: The label of the choice.
-			return filterChoicesBySearch(choices, searchTerm).map(
-				({ value, label, count }) => ({
-					value,
-					label: labelWithCount(label, count, state.facetsPending),
-				})
-			);
+			return filterChoicesBySearch(choices, searchTerm).map((choice) => {
+				return {
+					value: choice.value,
+					label: `${choice.label} (${formatCount(choice.count)})`,
+				};
+			});
 		},
 		get hasValue() {
 			const context = getContext();
@@ -361,7 +360,6 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 			const serverState = getServerState();
 			state.facets = serverState.facets;
 			state.tokens = serverState.tokens;
-			actions.loadFacetCounts();
 
 			debugLog('Facets state updated', {
 				facets: Object.keys(state.facets),
@@ -647,7 +645,7 @@ const { state, actions } = store('prc-ep/facets-context-provider', {
 		 * Facet template mount hook referenced by data-wp-init.
 		 */
 		onTemplateInit() {
-			actions.loadFacetCounts();
+			// Intentionally empty: satisfies data-wp-init on the facet template wrapper.
 		},
 	},
 });

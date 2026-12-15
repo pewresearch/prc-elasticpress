@@ -50,7 +50,7 @@ class Admin_Dataview_Search {
 		$loader->add_filter( 'ep_indexable_post_status', $this, 'indexable_post_status', 20, 1 );
 		$loader->add_filter( 'ep_search_fields', $this, 'search_fields', 10, 2 );
 		$loader->add_filter( 'ep_formatted_args', $this, 'enforce_editable_perm', 15, 2 );
-		$loader->add_filter( 'vip_search_post_meta_allow_list', $this, 'allow_chart_design_slug', 10, 1 );
+		$loader->add_filter( 'ep_prepare_meta_allowed_keys', $this, 'allow_chart_design_slug', 10, 2 );
 	}
 
 	/**
@@ -108,17 +108,23 @@ class Admin_Dataview_Search {
 	/**
 	 * Index chart design_slug so admin search can match it.
 	 *
-	 * @hook vip_search_post_meta_allow_list
+	 * @hook ep_prepare_meta_allowed_keys
 	 *
-	 * @param mixed $allow Allow list.
+	 * @param mixed $keys Allowed meta keys.
+	 * @param mixed $post Post being indexed.
 	 * @return mixed
 	 */
-	public function allow_chart_design_slug( $allow ) {
-		if ( ! is_array( $allow ) ) {
-			return $allow;
+	public function allow_chart_design_slug( $keys, $post = null ) {
+		if ( ! is_array( $keys ) ) {
+			return $keys;
 		}
-		$allow['design_slug'] = true;
-		return $allow;
+		if ( 'chart' !== ( $post->post_type ?? null ) ) {
+			return $keys;
+		}
+		if ( ! in_array( 'design_slug', $keys, true ) ) {
+			$keys[] = 'design_slug';
+		}
+		return $keys;
 	}
 
 	/**

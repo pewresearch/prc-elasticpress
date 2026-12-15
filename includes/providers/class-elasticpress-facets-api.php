@@ -85,20 +85,6 @@ class ElasticPress_Facets_API {
 	protected static $preloaded = array();
 
 	/**
-	 * Whether the main query left facet counts to the REST endpoint.
-	 *
-	 * @var bool
-	 */
-	protected static $deferred = false;
-
-	/**
-	 * Whether get_facets() returned loading shells for the browser to fill.
-	 *
-	 * @var bool
-	 */
-	public $is_pending = false;
-
-	/**
 	 * The constructor.
 	 *
 	 * @param array $query The query.
@@ -107,7 +93,7 @@ class ElasticPress_Facets_API {
 		if ( class_exists( '\ElasticPress\Feature\Facets\Facets' ) ) {
 			$this->ep_facets = new \ElasticPress\Feature\Facets\Facets();
 		} else {
-			// VIP Search / EP Facets not loaded (e.g. local env without elasticsearch).
+			// ElasticPress Facets not loaded (e.g. local env without elasticsearch).
 			$this->is_degraded = true;
 			$this->ep_facets   = null;
 		}
@@ -438,13 +424,6 @@ class ElasticPress_Facets_API {
 	}
 
 	/**
-	 * Leave this request's facet counts to the REST endpoint.
-	 */
-	public static function defer_counts() {
-		self::$deferred = true;
-	}
-
-	/**
 	 * Get the facets.
 	 *
 	 * @return array
@@ -462,10 +441,6 @@ class ElasticPress_Facets_API {
 
 		if ( isset( self::$preloaded[ $this->cache_key ] ) ) {
 			return self::$preloaded[ $this->cache_key ];
-		}
-		if ( self::$deferred ) {
-			$this->is_pending = true;
-			return $this->get_degraded_facet_shells();
 		}
 		// Aggregations were skipped but the key changed since pre_get_posts: no counts to build or cache.
 		if ( ! empty( self::$preloaded ) ) {

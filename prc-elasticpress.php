@@ -10,7 +10,7 @@
  * @wordpress-plugin
  * Plugin Name:       PRC ElasticPress
  * Plugin URI:        https://github.com/pewresearch/prc-elasticpress
- * Description:       Canonical ElasticPress integration for PRC Platform: search hardening, faceted filtering, blocks, and VIP Search configuration.
+ * Description:       Canonical ElasticPress integration for PRC Platform: search hardening, faceted filtering, blocks, and ElasticPress.io configuration.
  * Version:           1.0.0
  * Requires at least: 6.7
  * Requires PHP:      8.2

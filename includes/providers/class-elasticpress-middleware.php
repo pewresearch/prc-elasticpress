@@ -26,7 +26,7 @@ class ElasticPress_Middleware {
 	protected $ep_facets;
 
 	/**
-	 * VIP Enterprise Search / Elasticsearch max result window (from + size).
+	 * ElasticPress.io / Elasticsearch max result window (from + size).
 	 *
 	 * Requests past this window fall back to MySQL. Cap navigable pages here;
 	 * do not cap found_posts — results-info still shows the true public total.
@@ -106,7 +106,6 @@ class ElasticPress_Middleware {
 	 */
 	public function __construct( $loader ) {
 		require_once plugin_dir_path( __FILE__ ) . 'class-elasticpress-facets-api.php';
-		require_once plugin_dir_path( __FILE__ ) . 'class-facet-counts.php';
 
 		// ElasticPress.
 		if ( class_exists( '\ElasticPress\Feature\Facets\Facets' ) ) {
@@ -377,8 +376,7 @@ class ElasticPress_Middleware {
 	}
 
 	/**
-	 * Drop the aggregation request when the facets are cached, will not render,
-	 * or load from the REST endpoint after the page renders.
+	 * Drop the aggregation request when the facets are cached or will not render.
 	 *
 	 * The query stays facetable, so EP and add_filters_to_query() still apply the
 	 * selected ep_filter_* and ep_date_* values to the results.
@@ -392,10 +390,7 @@ class ElasticPress_Middleware {
 			return;
 		}
 		if ( ! ElasticPress_Facets_API::returns_no_facets() && ! ElasticPress_Facets_API::preload_cached_facets( $query->query ) ) {
-			if ( ! Facet_Counts::defers_page_counts() ) {
-				return;
-			}
-			ElasticPress_Facets_API::defer_counts();
+			return;
 		}
 		self::debug_log( 'Skipping facet aggregations', array( 'query' => $query->query ) );
 		$query->set( 'aggs', array() );

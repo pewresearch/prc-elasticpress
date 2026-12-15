@@ -1,7 +1,7 @@
 {
 	"name": "@prc/elasticpress",
-	"version": "2.2.7",
-	"description": "Canonical ElasticPress integration for PRC Platform: search hardening, faceted filtering, blocks, and VIP Search configuration.",
+	"version": "2.2.8",
+	"description": "Canonical ElasticPress integration for PRC Platform: search hardening, faceted filtering, blocks, and ElasticPress.io configuration.",
 	"author": {
 		"name": "SRubenstein",
 		"email": "srubenstein@[REDACTED]"

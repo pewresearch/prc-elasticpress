@@ -148,7 +148,6 @@ class Plugin {
 		new Rest_API( $this->get_loader() );
 		new ElasticPress_Middleware( $this->get_loader() );
 		new Search_Circuit_Breaker( $this->get_loader() );
-		new Facet_Counts( $this->get_loader() );
 		new Weighted_Query_Grouping( $this->get_loader() );
 		new Facet_Term_Index( $this->get_loader() );
 		new Block_Migrations( $this->get_loader() );
@@ -515,8 +514,7 @@ class Plugin {
 	/**
 	 * Hide report child pages such as "Methodology" from frontend search results.
 	 *
-	 * Main query only: the search page, its feed, and the deferred facet counts
-	 * that replay it. Editor link search and admin searches still find them.
+	 * Main query only: the search page and its feed. Editor link search and admin searches still find them.
 	 *
 	 * @hook ep_post_formatted_args
 	 *

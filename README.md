@@ -1,6 +1,6 @@
 # PRC ElasticPress (`@prc/elasticpress`)
 
-Canonical ElasticPress / VIP Search integration for PRC Platform: search hardening, faceted filtering, blocks, and server redirects.
+Canonical ElasticPress integration for PRC Platform: search hardening, faceted filtering, blocks, and server redirects. Search runs on 10up's ElasticPress plugin backed by hosted ElasticPress.io (`EP_HOST`); WordPress VIP Enterprise Search is turned off.
 
 ## What it does
 
