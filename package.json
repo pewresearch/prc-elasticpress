@@ -1,6 +1,6 @@
 {
 	"name": "@prc/elasticpress",
-	"version": "2.2.8",
+	"version": "2.2.9",
 	"description": "Canonical ElasticPress integration for PRC Platform: search hardening, faceted filtering, blocks, and ElasticPress.io configuration.",
 	"author": {
 		"name": "SRubenstein",
