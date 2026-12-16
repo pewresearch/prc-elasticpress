@@ -108,6 +108,7 @@ class Plugin {
 		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-elasticpress-middleware.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-weighted-query-grouping.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-search-circuit-breaker.php';
+		require_once plugin_dir_path( __DIR__ ) . '/includes/providers/class-listing-cache-primer.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-search-edge-cache.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-admin-dataview-search.php';
 		require_once plugin_dir_path( __DIR__ ) . '/includes/class-rest-api.php';
@@ -148,6 +149,7 @@ class Plugin {
 		new Rest_API( $this->get_loader() );
 		new ElasticPress_Middleware( $this->get_loader() );
 		new Search_Circuit_Breaker( $this->get_loader() );
+		new Listing_Cache_Primer( $this->get_loader() );
 		new Weighted_Query_Grouping( $this->get_loader() );
 		new Facet_Term_Index( $this->get_loader() );
 		new Block_Migrations( $this->get_loader() );
