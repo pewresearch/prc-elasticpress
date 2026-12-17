@@ -40,6 +40,32 @@ class Context_Provider {
 	public $is_disabled = false;
 
 	/**
+	 * How many providers are rendering now.
+	 *
+	 * @var int
+	 */
+	private $render_depth = 0;
+
+	/**
+	 * Directives that the provider adds to blocks inside it, keyed by block name.
+	 *
+	 * @var array
+	 */
+	const INNER_BLOCK_DIRECTIVES = array(
+		'core/query'                 => array(
+			'data-wp-class--is-processing'         => 'prc-ep/facets-context-provider::state.isProcessing',
+			'data-wp-watch---on-selection'         => 'prc-ep/facets-context-provider::callbacks.onSelection',
+			'data-wp-watch---on-ep-sort-by-update' => 'prc-ep/facets-context-provider::callbacks.onEpSortByUpdate',
+		),
+		'prc-block/tokens-list'      => array(
+			'data-wp-class--is-processing' => 'prc-ep/facets-context-provider::state.isProcessing',
+		),
+		'prc-ep/facets-results-info' => array(
+			'data-wp-class--is-processing' => 'prc-ep/facets-context-provider::state.isProcessing',
+		),
+	);
+
+	/**
 	 * The constructor.
 	 *
 	 * @param string $loader The loader.
@@ -58,6 +84,10 @@ class Context_Provider {
 			$loader->add_action( 'init', $this, 'block_init' );
 			$loader->add_filter( 'pre_render_block', $this, 'hoist_facet_data_to_pre_render_stage', 10, 3 );
 			$loader->add_filter( 'render_block_context', $this, 'add_facet_data_to_context', 10, 2 );
+			$loader->add_filter( 'render_block_data', $this, 'enter_provider', 10, 1 );
+			foreach ( array_keys( self::INNER_BLOCK_DIRECTIVES ) as $block_name ) {
+				$loader->add_filter( 'render_block_' . $block_name, $this, 'add_inner_block_directives', 10, 2 );
+			}
 		}
 	}
 
@@ -170,6 +200,53 @@ class Context_Provider {
 	}
 
 	/**
+	 * Count the providers that are rendering.
+	 *
+	 * Runs after the facet block name migration (priority 5), so a provider that a stored template still names `prc-platform/facets-context-provider` is counted too. `pre_render_block` runs before that migration.
+	 *
+	 * @hook render_block_data
+	 *
+	 * @param mixed $parsed_block The parsed block.
+	 * @return mixed
+	 */
+	public function enter_provider( $parsed_block ) {
+		if ( is_array( $parsed_block ) && 'prc-ep/facets-context-provider' === ( $parsed_block['blockName'] ?? null ) ) {
+			++$this->render_depth;
+		}
+		return $parsed_block;
+	}
+
+	/**
+	 * Add the provider directives to the query, tokens list and results info inside the provider.
+	 *
+	 * The directives watch facet changes and EP sorting changes, and toggle a class while facets are processing.
+	 * Each block gets them on its own wrapper, so the provider does not have to walk every tag of its content.
+	 *
+	 * @hook render_block_core/query
+	 * @hook render_block_prc-block/tokens-list
+	 * @hook render_block_prc-ep/facets-results-info
+	 *
+	 * @param string $block_content The rendered block.
+	 * @param array  $parsed_block  The parsed block.
+	 * @return string
+	 */
+	public function add_inner_block_directives( $block_content, $parsed_block ) {
+		$directives = self::INNER_BLOCK_DIRECTIVES[ $parsed_block['blockName'] ?? '' ] ?? null;
+		if ( $this->render_depth < 1 || null === $directives || '' === $block_content ) {
+			return $block_content;
+		}
+
+		$tag = new \WP_HTML_Tag_Processor( $block_content );
+		if ( ! $tag->next_tag() ) {
+			return $block_content;
+		}
+		foreach ( $directives as $name => $value ) {
+			$tag->set_attribute( $name, $value );
+		}
+		return $tag->get_updated_html();
+	}
+
+	/**
 	 * Render the block callback.
 	 *
 	 * @param mixed  $attributes The attributes.
@@ -179,6 +256,7 @@ class Context_Provider {
 	 */
 	public function render_block_callback( $attributes, $content, $block ) {
 		unset( $attributes );
+		$this->render_depth = max( 0, $this->render_depth - 1 );
 		wp_enqueue_script( 'wp-api-fetch' );
 
 		// Add facet data into client memory.
@@ -186,23 +264,6 @@ class Context_Provider {
 			'prc-ep/facets-context-provider',
 			$block->context['prc-ep/facets-context-provider']
 		);
-
-		// Find the core/query block and add directives to watch for new facet changes, EP sorting changes, and a class for when facets are processing.
-		$tag = new \WP_HTML_Tag_Processor( $content );
-		while ( $tag->next_tag() ) {
-			if ( $tag->has_class( 'wp-block-query' ) ) {
-				$tag->set_attribute( 'data-wp-class--is-processing', 'prc-ep/facets-context-provider::state.isProcessing' );
-				$tag->set_attribute( 'data-wp-watch---on-selection', 'prc-ep/facets-context-provider::callbacks.onSelection' );
-				$tag->set_attribute( 'data-wp-watch---on-ep-sort-by-update', 'prc-ep/facets-context-provider::callbacks.onEpSortByUpdate' );
-			}
-			if ( $tag->has_class( 'wp-block-prc-block-tokens-list' ) ) {
-				$tag->set_attribute( 'data-wp-class--is-processing', 'prc-ep/facets-context-provider::state.isProcessing' );
-			}
-			if ( $tag->has_class( 'wp-block-prc-ep-facets-results-info' ) ) {
-				$tag->set_attribute( 'data-wp-class--is-processing', 'prc-ep/facets-context-provider::state.isProcessing' );
-			}
-		}
-		$content = $tag->get_updated_html();
 
 		$total_rows = (int) ( $this->pagination['total_rows'] ?? 0 );
 		$wrapper    = array(

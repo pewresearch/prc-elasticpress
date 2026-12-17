@@ -1,5 +1,5 @@
 
-> @prc/elasticpress@2.2.9 build
+> @prc/elasticpress@2.2.10 build
 > wp-scripts build --experimental-modules --webpack-copy-php && wp-scripts build-blocks-manifest
 
 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
@@ -10,8 +10,8 @@ assets by path [1m[32mtemplate/[39m[22m 22.7 KiB
   assets by chunk 7.89 KiB (name: template/index) 4 assets
   assets by chunk 4.14 KiB (name: template/style-index) 2 assets
   + 2 assets
-assets by path [1m[32mcontext-provider/[39m[22m 10.6 KiB
-  assets by path [1m[32mcontext-provider/*.php[39m[22m 6.46 KiB 2 assets
+assets by path [1m[32mcontext-provider/[39m[22m 12.4 KiB
+  assets by path [1m[32mcontext-provider/*.php[39m[22m 8.28 KiB 2 assets
   assets by chunk 354 bytes (id hint: style) 2 assets
   + 2 assets
 assets by path [1m[32mresults-info/[39m[22m 4.83 KiB
@@ -36,7 +36,7 @@ built modules 2.46 KiB (css/mini-extract) 28.5 KiB (javascript) [1m[33m[built]
     [1m./src/results-info/index.js + 7 modules[39m[22m 3.72 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
     [1m./src/search-relevancy/index.js + 7 modules[39m[22m 4.54 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
     [1m./src/template/index.js + 18 modules[39m[22m 14.2 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
-webpack 5.106.2 compiled [1m[32msuccessfully[39m[22m in 6765 ms
+webpack 5.106.2 compiled [1m[32msuccessfully[39m[22m in 9339 ms
 
 assets by path [1m[32mtemplate/[39m[22m 11.1 KiB
   asset [1m[32mtemplate/view.js[39m[22m 10.9 KiB [1m[32m[emitted][39m[22m [javascript module] [1m[32m[minimized][39m[22m (name: template/view)
@@ -56,5 +56,5 @@ built modules 40.4 KiB [1m[33m[built][39m[22m
   [1m./src/search-relevancy/view.js + 1 modules[39m[22m 1.42 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
   [1m./src/template/view.js + 9 modules[39m[22m 37.9 KiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
   [1mexternal "@wordpress/interactivity-router"[39m[22m 42 bytes [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
-webpack 5.106.2 compiled [1m[32msuccessfully[39m[22m in 5910 ms
+webpack 5.106.2 compiled [1m[32msuccessfully[39m[22m in 8284 ms
 Block metadata PHP file generated at: build/blocks-manifest.php
